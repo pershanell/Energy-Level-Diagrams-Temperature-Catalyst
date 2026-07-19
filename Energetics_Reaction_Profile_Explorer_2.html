@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Energetics: Reaction Profile Explorer</title>
+<style>
+  :root{
+    --navy:#16324A;
+    --navy-deep:#0D2136;
+    --teal:#2E8F8A;
+    --teal-light:#7FC4BE;
+    --gold:#D9A441;
+    --paper:#F6F3EC;
+    --ink:#1C2B33;
+    --line:#D8D2C2;
+    --grey-curve:#B9B2A0;
+  }
+  *{box-sizing:border-box;}
+  body{ margin:0; font-family:Calibri, 'Segoe UI', Tahoma, sans-serif; background:var(--paper); color:var(--ink); }
+  header{ background:var(--navy); padding:22px 28px 18px; border-bottom:5px solid var(--gold); }
+  header h1{ color:#fff; margin:0 0 4px; font-size:1.5rem; letter-spacing:.3px; }
+  header p{ color:var(--teal-light); margin:0; font-size:.92rem; }
+  .sim-note{ background:var(--navy-deep); color:#cfd9de; font-size:.78rem; padding:8px 28px; border-bottom:1px solid rgba(255,255,255,0.08); }
+
+  main{ max-width:1080px; margin:0 auto; padding:22px 24px 40px; }
+  .layout{ display:flex; gap:24px; flex-wrap:wrap; }
+  .controls{
+    flex:1 1 280px; background:#fff; border:1px solid var(--line); border-left:6px solid var(--teal);
+    border-radius:6px; padding:18px 20px;
+  }
+  .controls h2{ font-size:1.05rem; margin:0 0 14px; color:var(--navy); }
+  .control-row{ margin-bottom:16px; }
+  .control-row label{ display:flex; justify-content:space-between; font-size:.88rem; font-weight:600; margin-bottom:4px; color:var(--navy); }
+  .control-row label span.val{ color:var(--teal); font-weight:700; }
+  input[type=range]{ width:100%; accent-color:var(--teal); }
+  .seg{ display:flex; gap:6px; margin-top:4px; }
+  .seg button{
+    flex:1; padding:8px 4px; font-size:.8rem; border:1px solid var(--line); background:var(--paper);
+    border-radius:4px; cursor:pointer; color:var(--navy);
+  }
+  .seg button.active{ background:var(--teal); color:#fff; border-color:var(--teal); font-weight:700; }
+  .clamp-note{ font-size:.76rem; color:#a06a1c; background:#fdf3e3; border:1px solid #eeddb8; border-radius:4px; padding:6px 8px; margin-top:8px; display:none; }
+
+  .visual-stage{ flex:1 1 460px; display:flex; flex-direction:column; gap:16px; }
+  .stage-card{ background:#fff; border:1px solid var(--line); border-radius:6px; padding:14px 16px; }
+  .stage-card h3{ margin:0 0 8px; font-size:.85rem; text-transform:uppercase; letter-spacing:.6px; color:var(--teal); }
+  svg, canvas{ width:100%; height:auto; display:block; }
+
+  .legend{ display:flex; gap:18px; font-size:.78rem; color:var(--navy); margin-top:6px; flex-wrap:wrap; }
+  .legend span{ display:inline-flex; align-items:center; gap:6px; }
+  .swatch{ width:18px; height:3px; display:inline-block; }
+
+  .readouts{ display:flex; gap:14px; flex-wrap:wrap; margin-top:10px; }
+  .readout-box{ flex:1 1 150px; background:var(--paper); border:1px solid var(--line); border-radius:6px; padding:8px 12px; text-align:center; }
+  .readout-box .num{ font-size:1.3rem; font-weight:700; color:var(--teal); }
+  .readout-box .lbl{ font-size:.72rem; color:#5b6a72; }
+
+  .note{ font-size:.8rem; color:#5b6a72; background:#fff; border:1px dashed var(--line); border-radius:6px; padding:10px 14px; margin-top:22px; }
+  footer{ text-align:center; padding:16px; font-size:.75rem; color:#8a8375; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Energetics: Reaction Profile Explorer</h1>
+  <p>See how activation energy, catalysts and temperature link to the energy level diagram — and to how many particles can actually react.</p>
+</header>
+<div class="sim-note">This is a simulation of <strong>relative</strong> changes only — the profile diagram and particle-energy curve are illustrative of the trends, not measured experimental data.</div>
+
+<main>
+  <div class="layout">
+    <div class="controls">
+      <h2>Variables</h2>
+
+      <div class="control-row">
+        <label>Reaction type</label>
+        <div class="seg" id="rx-type">
+          <button data-val="exo" class="active">Exothermic</button>
+          <button data-val="endo">Endothermic</button>
+        </div>
+      </div>
+
+      <div class="control-row">
+        <label>Activation energy (Ea) <span class="val" id="ea-val">100 kJ/mol</span></label>
+        <input type="range" id="ea-slider" min="40" max="180" step="5" value="100">
+      </div>
+
+      <div class="control-row">
+        <label>Size of &Delta;H <span class="val" id="dh-val">80 kJ/mol</span></label>
+        <input type="range" id="dh-slider" min="20" max="150" step="5" value="80">
+      </div>
+      <div class="clamp-note" id="clamp-note"></div>
+
+      <div class="control-row">
+        <label>Catalyst</label>
+        <div class="seg" id="catalyst-toggle">
+          <button data-val="off" class="active">Off</button>
+          <button data-val="on">On</button>
+        </div>
+      </div>
+
+      <div class="control-row">
+        <label>Temperature <span class="val" id="temp-val">25 °C</span></label>
+        <input type="range" id="temp-slider" min="10" max="100" step="1" value="25">
+      </div>
+    </div>
+
+    <div class="visual-stage">
+      <div class="stage-card">
+        <h3>Reaction profile diagram</h3>
+        <svg id="profile-svg" viewBox="0 0 560 340"></svg>
+        <div class="legend">
+          <span><span class="swatch" style="background:#16324A;"></span> Uncatalysed pathway</span>
+          <span id="cat-legend" style="display:none;"><span class="swatch" style="background:#2E8F8A; border-bottom:2px dashed #2E8F8A;"></span> Catalysed pathway</span>
+        </div>
+      </div>
+
+      <div class="stage-card">
+        <h3>Particle energy distribution (Maxwell&ndash;Boltzmann)</h3>
+        <canvas id="mb-canvas" width="600" height="300"></canvas>
+        <div class="legend">
+          <span><span class="swatch" style="background:#D9A441;"></span> Particles with E &ge; Ea (uncatalysed)</span>
+          <span id="mb-cat-legend" style="display:none;"><span class="swatch" style="background:#7FC4BE;"></span> Additional particles reacting with catalyst</span>
+        </div>
+        <div class="readouts">
+          <div class="readout-box"><div class="num" id="pct-uncat">–</div><div class="lbl">% particles with E &ge; Ea (no catalyst)</div></div>
+          <div class="readout-box" id="pct-cat-box" style="display:none;"><div class="num" id="pct-cat">–</div><div class="lbl">% particles with E &ge; Ea (catalysed)</div></div>
+          <div class="readout-box" id="mult-box" style="display:none;"><div class="num" id="mult">–</div><div class="lbl">approx. rate multiplier from catalyst</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="note">The Boltzmann-style curve and the % figures are simplified teaching models, not derived from real rate data — they're built to show the right trend (more particles clear the Ea threshold as temperature rises or as a catalyst lowers Ea), not to give quantitatively accurate collision numbers. The catalyst here always lowers Ea by roughly half, for illustration.</div>
+</main>
+
+<footer>Stella Gracia School · IGCSE / AS Chemistry · Energetics</footer>
+
+<script>
+const rxTypeButtons = document.querySelectorAll('#rx-type button');
+const catalystButtons = document.querySelectorAll('#catalyst-toggle button');
+const eaSlider = document.getElementById('ea-slider');
+const dhSlider = document.getElementById('dh-slider');
+const tempSlider = document.getElementById('temp-slider');
+const eaVal = document.getElementById('ea-val');
+const dhVal = document.getElementById('dh-val');
+const tempVal = document.getElementById('temp-val');
+const clampNote = document.getElementById('clamp-note');
+const catLegend = document.getElementById('cat-legend');
+const mbCatLegend = document.getElementById('mb-cat-legend');
+const pctCatBox = document.getElementById('pct-cat-box');
+const multBox = document.getElementById('mult-box');
+
+let rxType = 'exo';
+let catalystOn = false;
+
+rxTypeButtons.forEach(b=>b.addEventListener('click', ()=>{
+  rxTypeButtons.forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  rxType = b.dataset.val;
+  redrawAll();
+}));
+catalystButtons.forEach(b=>b.addEventListener('click', ()=>{
+  catalystButtons.forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  catalystOn = b.dataset.val === 'on';
+  catLegend.style.display = catalystOn ? 'inline-flex' : 'none';
+  mbCatLegend.style.display = catalystOn ? 'inline-flex' : 'none';
+  pctCatBox.style.display = catalystOn ? 'block' : 'none';
+  multBox.style.display = catalystOn ? 'block' : 'none';
+  redrawAll();
+}));
+eaSlider.addEventListener('input', ()=>{ eaVal.textContent = eaSlider.value+' kJ/mol'; redrawAll(); });
+dhSlider.addEventListener('input', ()=>{ dhVal.textContent = dhSlider.value+' kJ/mol'; redrawAll(); });
+tempSlider.addEventListener('input', ()=>{ tempVal.textContent = tempSlider.value+' °C'; redrawAll(); });
+
+function vArrow(x, yBottom, yTop, color){
+  return `<line x1="${x}" y1="${yBottom}" x2="${x}" y2="${yTop}" stroke="${color}" stroke-width="2"/>
+          <polygon points="${x-5},${yBottom-9} ${x+5},${yBottom-9} ${x},${yBottom}" fill="${color}"/>
+          <polygon points="${x-5},${yTop+9} ${x+5},${yTop+9} ${x},${yTop}" fill="${color}"/>`;
+}
+
+function buildProfileSVG(state){
+  const {yR, yP, yPeak, yPeakCat, deltaHLabel, catalystOn} = state;
+  const catPath = catalystOn ? `
+    <path d="M90,${yR} L200,${yR} C230,${yR} 250,${yPeakCat} 280,${yPeakCat} C310,${yPeakCat} 330,${yP} 400,${yP} L520,${yP}"
+          fill="none" stroke="#2E8F8A" stroke-width="3" stroke-dasharray="7,5"/>
+    ${vArrow(280, yR, yPeakCat, '#2E8F8A')}
+    <text x="280" y="${yR+20}" font-size="13" fill="#2E8F8A" font-weight="700" text-anchor="middle">Ea (cat)</text>
+  ` : '';
+
+  return `
+    <line x1="70" y1="20" x2="70" y2="300" stroke="#16324A" stroke-width="2"/>
+    <line x1="70" y1="300" x2="540" y2="300" stroke="#16324A" stroke-width="2"/>
+    <text x="30" y="160" font-size="14" fill="#16324A" transform="rotate(-90 30 160)" text-anchor="middle">Energy</text>
+    <text x="305" y="325" font-size="14" fill="#16324A" text-anchor="middle">Reaction progress &#8594;</text>
+
+    <line x1="90" y1="${yR}" x2="520" y2="${yR}" stroke="#D8D2C2" stroke-width="1.5" stroke-dasharray="4,4"/>
+    <line x1="90" y1="${yP}" x2="520" y2="${yP}" stroke="#D8D2C2" stroke-width="1.5" stroke-dasharray="4,4"/>
+
+    <path d="M90,${yR} L200,${yR} C230,${yR} 250,${yPeak} 280,${yPeak} C310,${yPeak} 330,${yP} 400,${yP} L520,${yP}"
+          fill="none" stroke="#16324A" stroke-width="3"/>
+    ${catPath}
+
+    ${vArrow(160, yR, yPeak, '#16324A')}
+    <text x="168" y="${(yR+yPeak)/2}" font-size="13" fill="#16324A" font-weight="700">Ea</text>
+
+    ${vArrow(460, Math.max(yR,yP), Math.min(yR,yP), '#D9A441')}
+    <text x="468" y="${(yR+yP)/2}" font-size="13" fill="#a06a1c" font-weight="700">&Delta;H ${deltaHLabel}</text>
+
+    <text x="145" y="${yR+22}" font-size="13" fill="#5b6a72">Reactants</text>
+    <text x="445" y="${yP-12}" font-size="13" fill="#5b6a72">Products</text>
+  `;
+}
+
+function niceCeil(x){ return Math.ceil(x/10)*10; }
+
+function redrawAll(){
+  const Ea = parseFloat(eaSlider.value);
+  const dH = parseFloat(dhSlider.value);
+  const T_C = parseFloat(tempSlider.value);
+  const T_K = 273 + T_C;
+
+  // Physical validity: Ea must be at least dH (+margin) for an endothermic reaction
+  let effectiveEa = Ea;
+  let clamped = false;
+  if(rxType === 'endo' && Ea < dH + 10){
+    effectiveEa = dH + 10;
+    clamped = true;
+  }
+  clampNote.style.display = clamped ? 'block' : 'none';
+  if(clamped){
+    clampNote.textContent = `Ea must be at least the size of ΔH for an endothermic reaction, so Ea has been raised to ${effectiveEa} kJ/mol for this diagram.`;
+  }
+
+  let effectiveEaCat = catalystOn ? effectiveEa*0.5 : effectiveEa;
+  if(rxType === 'endo' && effectiveEaCat < dH + 10){ effectiveEaCat = dH + 10; }
+
+  // ---- pixel mapping for profile diagram ----
+  const yR = 168; // reactants energy level (px) — lifted 30% higher than the original 240
+  const topMargin = 25, bottomMargin = 295;
+  // scale chosen dynamically so the tallest possible peak and deepest possible drop both stay on-canvas
+  const scale = Math.min((yR-topMargin)/180, (bottomMargin-yR)/150);
+  const yPeak = yR - effectiveEa*scale;
+  const yPeakCat = yR - effectiveEaCat*scale;
+  const signedDh = rxType==='exo' ? -dH : dH;
+  const yP = yR - signedDh*scale;
+  const deltaHLabel = rxType==='exo' ? `= -${dH} kJ/mol` : `= +${dH} kJ/mol`;
+
+  document.getElementById('profile-svg').innerHTML = buildProfileSVG({yR,yP,yPeak,yPeakCat,deltaHLabel,catalystOn});
+
+  // ---- Maxwell-Boltzmann style distribution ----
+  const canvas = document.getElementById('mb-canvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height, PAD = 56;
+  const EMAX = 220;
+  const Tscale = T_K*0.12;
+  function f(E){ return E*Math.exp(-E/Tscale); }
+
+  const N = 220;
+  const pts = [];
+  let maxF = 0;
+  for(let i=0;i<=N;i++){
+    const E = EMAX*i/N;
+    const v = f(E);
+    pts.push([E,v]);
+    if(v>maxF) maxF = v;
+  }
+  const YMAXf = maxF*1.15;
+
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle = '#D8D2C2'; ctx.lineWidth = 1;
+  for(let i=1;i<=5;i++){
+    let gx = PAD + (W-PAD-20)*i/5;
+    ctx.beginPath(); ctx.moveTo(gx,10); ctx.lineTo(gx,H-PAD); ctx.stroke();
+  }
+  ctx.strokeStyle = '#16324A'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(PAD,10); ctx.lineTo(PAD,H-PAD); ctx.lineTo(W-20,H-PAD); ctx.stroke();
+  ctx.fillStyle = '#1C2B33'; ctx.font = '22px Calibri, sans-serif'; ctx.textAlign='center';
+  ctx.fillText('Kinetic energy of particles', W/2, H-8);
+  ctx.save(); ctx.translate(24,H/2+55); ctx.rotate(-Math.PI/2); ctx.fillText('Number of particles',0,0); ctx.restore();
+  ctx.textAlign = 'left';
+
+  function toXY(E,v){
+    const x = PAD + (E/EMAX)*(W-PAD-20);
+    const y = (H-PAD) - (v/YMAXf)*(H-PAD-20);
+    return [x,y];
+  }
+
+  // shaded area beyond catalysed Ea (drawn first, larger, teal) if catalyst on
+  function shadeFrom(threshold, color){
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    let started = false;
+    pts.forEach(([E,v])=>{
+      if(E>=threshold){
+        const [x,y] = toXY(E,v);
+        if(!started){ ctx.moveTo(x,H-PAD); ctx.lineTo(x,y); started=true; }
+        else ctx.lineTo(x,y);
+      }
+    });
+    const [xEnd] = toXY(EMAX,0);
+    ctx.lineTo(xEnd, H-PAD);
+    ctx.closePath();
+    ctx.fill();
+  }
+  if(catalystOn){ shadeFrom(effectiveEaCat, 'rgba(127,196,190,0.55)'); }
+  shadeFrom(effectiveEa, 'rgba(217,164,65,0.7)');
+
+  // curve
+  ctx.strokeStyle = '#16324A'; ctx.lineWidth = 2.5; ctx.beginPath();
+  pts.forEach(([E,v],i)=>{
+    const [x,y] = toXY(E,v);
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  });
+  ctx.stroke();
+
+  // threshold lines
+  function thresholdLine(threshold, color, label){
+    const [x] = toXY(threshold,0);
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash([5,4]);
+    ctx.beginPath(); ctx.moveTo(x,10); ctx.lineTo(x,H-PAD); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = color; ctx.font='16px Calibri, sans-serif';
+    ctx.fillText(label, x+4, 24);
+  }
+  if(catalystOn) thresholdLine(effectiveEaCat, '#2E8F8A', 'Ea (cat)');
+  thresholdLine(effectiveEa, '#a06a1c', 'Ea');
+
+  // ---- % particles beyond threshold ----
+  function fractionBeyond(threshold){
+    let total=0, beyond=0;
+    pts.forEach(([E,v])=>{ total+=v; if(E>=threshold) beyond+=v; });
+    return total>0 ? beyond/total : 0;
+  }
+  const fracUncat = fractionBeyond(effectiveEa);
+  document.getElementById('pct-uncat').textContent = (fracUncat*100).toFixed(2)+'%';
+  if(catalystOn){
+    const fracCat = fractionBeyond(effectiveEaCat);
+    document.getElementById('pct-cat').textContent = (fracCat*100).toFixed(2)+'%';
+    const mult = fracUncat>0 ? (fracCat/fracUncat) : 0;
+    document.getElementById('mult').textContent = '~' + mult.toFixed(1) + 'x';
+  }
+}
+
+redrawAll();
+</script>
+
+</body>
+</html>
